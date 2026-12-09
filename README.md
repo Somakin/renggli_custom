@@ -28,15 +28,15 @@ Pre-commit is configured to use the following tools for checking and formatting 
 - prettier
 - pyupgrade
 
-# Renggli Integration v1 — Ergänzung zu renggli_custom, Branch main
+# Renggli Integration v1 — vollständiges Repository
 
-**Erster LIVE-Pilot, standardmässig gesperrt.** Keine Kerncode-Änderung. Keine Änderungen an QR-Code, Druckformaten, Payroll, bestehenden Webhooks oder historischen Daten. Nicht das bisherige Repository löschen. Das ZIP ist ein Ergänzungspaket (kein komplettes Repository). Es wurde anhand der öffentlich sichtbaren hooks.py auf main erstellt; ein Git-Clone und echte Frappe-Tests waren in der Erstellungsumgebung nicht möglich.
+**Erster LIVE-Pilot, standardmässig gesperrt.** Keine Änderungen am ERPNext-Kerncode, QR-Code, Druckformaten, Payroll, bestehenden Webhooks oder historischen Daten. Dieses ZIP enthält das vollständige Repository; keine einzelnen Hooks oder Integrationsdateien mehr manuell zusammenführen.
 
 ## 1. GitHub / Image
 
-1. Neuen Ordner `renggli_custom/integration/` samt Python-Dateien im vorhandenen Repo ergänzen.
-2. Inhalt von `HOOKS-ANHANG.py.txt` ans Ende der vorhandenen `renggli_custom/hooks.py` anhängen (nur einmal). Den bestehenden Sales Invoice / QR-Hook belassen. Keine anderen Dateien ersetzen. Das mitgelieferte SQL ist eine Report-Vorlage, keine Datenmigration.
-3. Git-Commit erstellen, neues Docker-Image mit unveränderten übrigen App-Versionen bauen. Vor LIVE-Update Backup mit Dateien und vorhandener site_config; vorheriges Image behalten. Nach dem Imagewechsel die übliche Migration und Cache-Leerung durchführen.
+1. Bestehendes Repository sichern (Git-Historie behalten). ZIP entpacken und den Inhalt der obersten Ebene in das bestehende Repository übernehmen. `pyproject.toml` muss auf derselben Ebene wie `README.md` und der Paketordner `renggli_custom/` liegen. Es darf kein zusätzlicher gleichnamiger Verzeichnislevel entstehen.
+2. `renggli_custom/__init__.py` enthält wieder die ursprüngliche Version `0.0.1`. `hooks.py` enthält den bisherigen QR-Hook und die neuen Integrations-Hooks bereits vollständig. Keine weiteren Hooks anhängen. Die SQL-Datei `renggli_custom/projektarbeitsleistung.sql` ist eine Report-Vorlage, keine Datenmigration. Alte `__pycache__`-Verzeichnisse und `.pyc`-Dateien können aus der Git-Verwaltung entfernt werden; sie sind nicht Bestandteil dieses ZIPs.
+3. Git-Diff kontrollieren und committen. Neues Docker-Image mit unveränderten übrigen App-Versionen bauen. Vor LIVE-Update Backup mit Dateien und vorhandener site_config; vorheriges Image behalten. Vor Aktivierung zuerst im DEV oder separaten Testsystem den QR-Hook, Personal-Timesheets und die Rapportintegration testen. Nach dem Imagewechsel die übliche Migration und Cache-Leerung durchführen.
 4. Im Backend-Container (richtigen Container und Site-Namen einsetzen):
 
 ```sh
@@ -74,7 +74,7 @@ Submit-Berechtigung für API-Benutzer erteilen; Tool pausieren, mit Submit-Optio
 
 ## 4. Projektarbeitsleistung
 
-Optional zunächst als Query Report (Name Projektarbeitsleistung, Ref DocType Timesheet, Report Type Query Report, Is Standard No, **ausschliesslich System Manager**; Query Report kann Daten unabhängig von einzelnen Dokumentberechtigungen auslesen). `projektarbeitsleistung.sql.txt` einfügen. Pflichtfilter `project` (Link → Project), `from_date` (Date), `to_date` (Date). Add Total Row aktivieren. Der Report gruppiert gültige eingereichte Positionen pro Vorgang/Mitarbeiter inklusive Ohne Vorgang. Keine Personal-Timesheets. Ein eigener integrierter rollenbeschränkter Script Report und Projektlink sind eine spätere Ausbaustufe.
+Optional zunächst als Query Report (Name Projektarbeitsleistung, Ref DocType Timesheet, Report Type Query Report, Is Standard No, **ausschliesslich System Manager**; Query Report kann Daten unabhängig von einzelnen Dokumentberechtigungen auslesen). `renggli_custom/projektarbeitsleistung.sql` einfügen. Pflichtfilter `project` (Link → Project), `from_date` (Date), `to_date` (Date). Add Total Row aktivieren. Der Report gruppiert gültige eingereichte Positionen pro Vorgang/Mitarbeiter inklusive Ohne Vorgang. Keine Personal-Timesheets. Ein eigener integrierter rollenbeschränkter Script Report und Projektlink sind eine spätere Ausbaustufe.
 
 ## 5. Grenzen dieser Version
 
@@ -86,3 +86,12 @@ Optional zunächst als Query Report (Name Projektarbeitsleistung, Ref DocType Ti
 ### License
 
 mit
+
+
+## Wiederherstellungsnachweis (09.12.2026)
+
+- Ausgangspunkt: Nutzer-ZIP `renggli_custom-main.zip`, Commit `85702a3e0d5be32f37f7f6355380344c389d88d9`.
+- Letzter Commit vor Integrationsuploads: `a677b66b23df093c6059567b4731e629ce19b850` (QR-Überarbeitung). Die nachfolgenden Commits ändern die QR-Datei nicht.
+- Commit `5df3d6f766554784b637bfbc07d56df00bbebc9a` überschrieb versehentlich die ursprüngliche Paketdatei; `cb8b4bc431a65b7f362c2f556930a66ee4c2891a` löschte sie. Der Originalinhalt wurde aus dem Diff wiederhergestellt.
+- QR-Datei, pyproject.toml, Hooks, vier Integrationsdateien und SQL unverändert gegenüber dem Nutzer-ZIP. Integrationsdateien und SQL zusätzlich bytegenau mit dem Pilot-ZIP verglichen. README angepasst, .gitignore ergänzt, generierten Python-Cache aus ZIP entfernt.
+- Prüfungen: ZIP-Integrität, Python-Kompilierung, Paketimport und Versionsnummer, Hook-Dictionary, statische Prüfung der referenzierten Funktionsnamen. Kein Docker-Build oder Frappe-/HRMS-Laufzeittest möglich.
