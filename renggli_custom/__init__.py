@@ -1,1 +1,0 @@
-"""Renggli project reporting integration."""
