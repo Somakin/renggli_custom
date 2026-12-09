@@ -253,8 +253,6 @@ app_license = "mit"
 
 doc_events = {
     "Sales Invoice": {
-        "after_insert": "renggli_custom.qr_invoice.generate_qr_code",
-        "on_update": "renggli_custom.qr_invoice.generate_qr_code",
         "on_submit": "renggli_custom.qr_invoice.attach_invoice_with_qr_on_submit"
     }
 }
