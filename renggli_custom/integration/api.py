@@ -164,7 +164,7 @@ def canonical_payload(raw):
     note = raw.get("note") or ""
     require(isinstance(note, str) and len(note) <= 100000, "Rapporttext zu lang.")
     return {"doctype": "Timesheet", "naming_series": SERIES, "company": p.company, "currency": "CHF", "exchange_rate": 1,
-            "employee": None, "user": None, "parent_project": p.name, "custom_rs_entry_type": "Arbeitsrapport",
+            "employee": "", "user": "", "parent_project": p.name, "custom_rs_entry_type": "Arbeitsrapport",
             "custom_rs_report_id": source, "custom_rs_sync_hash": digest,
             "custom_rs_report_url": "https://renggli-solution.ch/intern/reports/edit?id=" + source.split(":")[1],
             "note": sanitize_html(note), "time_logs": logs}
