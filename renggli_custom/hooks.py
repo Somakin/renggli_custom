@@ -262,3 +262,10 @@ for _event in ('before_validate', 'validate', 'before_submit', 'before_update_af
     doc_events.setdefault('Timesheet', {})[_event] = 'renggli_custom.integration.validation.guard'
 for _event in ('before_validate', 'validate', 'on_trash'):
     doc_events.setdefault('Task', {})[_event] = 'renggli_custom.integration.validation.task_guard'
+
+
+# Frappe v16: extend the installed HRMS Timesheet controller, do not replace it.
+extend_doctype_class = globals().get("extend_doctype_class", {})
+extend_doctype_class.setdefault("Timesheet", []).append(
+    "renggli_custom.integration.validation.RapportTimesheetMixin"
+)
