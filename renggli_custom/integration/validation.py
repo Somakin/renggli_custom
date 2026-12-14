@@ -1,12 +1,30 @@
 """Payroll boundary for managed rapport documents, independent of transport."""
+import re
 import frappe
-from .api import ROLE, require
+from .api import ROLE, require, rapport_user
 from decimal import Decimal
 from frappe.utils import get_datetime, getdate
 
 
 def integration_user():
     return frappe.session.user != 'Administrator' and ROLE in frappe.get_roles()
+
+
+def managed_rapport(doc):
+    return bool(doc.get('custom_rs_entry_type') == 'Arbeitsrapport' and
+                re.fullmatch(r'RS-RAP:[1-9][0-9]*', str(doc.get('custom_rs_report_id') or '')))
+
+
+class RapportTimesheetMixin:
+    """Only synthetic intervals of imported rapports bypass User overlap checks."""
+    def validate_overlap_for(self, fieldname, args, value, ignore_validation=False):
+        technical = frappe.conf.get('rs_rapport_user')
+        if (fieldname == 'user' and technical and technical not in ('Guest', 'Administrator')
+                and managed_rapport(self) and not self.get('employee')
+                and self.get('user') == technical and self.get('owner') == technical
+                and value == technical):
+            return
+        return super().validate_overlap_for(fieldname, args, value, ignore_validation)
 
 
 def guard(doc, method=None):
@@ -18,14 +36,21 @@ def guard(doc, method=None):
     if not (was_rapport or is_rapport):
         return
     require(doc.get('custom_rs_entry_type') == 'Arbeitsrapport', 'Rapport darf nicht als Personalzeit umklassifiziert werden.')
-    require(not doc.get('employee') and not doc.get('user'), 'Rapport: Standard Employee/User müssen leer bleiben.')
+    require(not doc.get('employee'), 'Rapport: Standard Employee muss leer bleiben.')
+    technical = rapport_user()
+    require(doc.get('user') == technical, 'Rapport: Nur technischer Rapport-User erlaubt.')
+    if managed_rapport(doc):
+        require(doc.get('owner') == technical, 'Rapport: Owner muss der technische Rapport-User sein.')
+        if not (before and managed_rapport(before)):
+            require(doc.is_new() and frappe.flags.get('rs_rapport_api') and frappe.session.user == technical,
+                    'Neue Importreferenz nur über die Rapport-API erlaubt.')
     for row in doc.time_logs:
         require(row.activity_type == 'Arbeitsrapport' and row.project and row.get('custom_rs_report_employee'), 'Rapportposition ohne Projekt, Aktivität oder Mitarbeiter.')
     if method == 'on_trash' and doc.get('custom_rs_report_id'):
         require(False, 'Importierten Rapport nicht löschen: Importreferenz muss erhalten bleiben.')
     if was_rapport and before.get('custom_rs_report_id'):
         # Preserve identity and allocations; allow standard billing/status updates.
-        for field in ('custom_rs_report_id', 'custom_rs_sync_hash', 'custom_rs_entry_type', 'company', 'parent_project', 'currency'):
+        for field in ('custom_rs_report_id', 'custom_rs_sync_hash', 'custom_rs_entry_type', 'company', 'parent_project', 'currency', 'user', 'owner'):
             require(doc.get(field) == before.get(field), 'Importierte Rapportreferenz darf nicht verändert werden.')
         fields = ('activity_type', 'project', 'task', 'hours', 'from_time', 'to_time', 'custom_rs_report_employee', 'custom_rs_report_line_id', 'custom_rs_report_date', 'is_billable', 'costing_rate', 'billing_rate')
         def signature(d):
