@@ -1,4 +1,4 @@
-"""Version 1. Fail closed; never write personal time or financial documents."""
+"""Version 1.2. Dedicated technical user; never write personal time or financial documents."""
 import re
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
@@ -18,10 +18,18 @@ def require(condition, message):
         frappe.throw(message)
 
 
+def rapport_user():
+    user = frappe.conf.get("rs_rapport_user")
+    require(isinstance(user, str) and bool(user.strip()) and user not in ("Guest", "Administrator"),
+            "Technischer Rapport-User (rs_rapport_user) nicht konfiguriert.")
+    return user
+
+
 def authorize():
     require(frappe.session.user not in ("Guest", "Administrator") and ROLE in frappe.get_roles(),
             "Separater Rapport-API-Benutzer erforderlich.")
     require(frappe.conf.get("rs_rapport_integration_enabled") in (1, True), "Rapport-API pausiert.")
+    require(frappe.session.user == rapport_user(), "API-Benutzer stimmt nicht mit rs_rapport_user überein.")
 
 
 def schema():
@@ -44,10 +52,19 @@ def schema():
     require(not a.get("disabled") and Decimal(str(a.get("costing_rate") or 0)) == 45 and Decimal(str(a.get("billing_rate") or 0)) == 85, "Activity Type Arbeitsrapport: 45 / 85 erforderlich.")
 
 
+def check_rapport_controller():
+    from .validation import RapportTimesheetMixin
+    doc = frappe.get_doc({"doctype": "Timesheet"})
+    require(isinstance(doc, RapportTimesheetMixin) and
+            type(doc).validate_overlap_for is RapportTimesheetMixin.validate_overlap_for,
+            "Rapport-Controller-Erweiterung fehlt; Hooks/Backend prüfen.")
+
+
 @frappe.whitelist(methods=["GET"])
 def ping():
     authorize()
     schema()
+    check_rapport_controller()
     hooks = frappe.get_hooks("doc_events").get("Timesheet", {})
     for event in ("before_validate", "validate", "before_submit", "before_update_after_submit", "before_cancel", "on_trash"):
         require("renggli_custom.integration.validation.guard" in (hooks.get(event) or []), "Timesheet-Schutzhook fehlt: " + event)
@@ -164,14 +181,15 @@ def canonical_payload(raw):
     note = raw.get("note") or ""
     require(isinstance(note, str) and len(note) <= 100000, "Rapporttext zu lang.")
     return {"doctype": "Timesheet", "naming_series": SERIES, "company": p.company, "currency": "CHF", "exchange_rate": 1,
-            "employee": "", "user": "", "parent_project": p.name, "custom_rs_entry_type": "Arbeitsrapport",
+            "employee": "", "user": rapport_user(), "parent_project": p.name, "custom_rs_entry_type": "Arbeitsrapport",
             "custom_rs_report_id": source, "custom_rs_sync_hash": digest,
             "custom_rs_report_url": "https://renggli-solution.ch/intern/reports/edit?id=" + source.split(":")[1],
             "note": sanitize_html(note), "time_logs": logs}
 
 
 def verify(d, payload):
-    require(not d.employee and not d.user, "Employee/User muss leer bleiben.")
+    require(not d.employee, "Rapport: Standard Employee muss leer bleiben.")
+    require(d.user == rapport_user() and d.owner == rapport_user(), "Rapport: technischer User/Owner stimmt nicht.")
     for name in ("parent_project", "company", "currency", "custom_rs_entry_type", "custom_rs_report_id", "custom_rs_sync_hash"):
         require(d.get(name) == payload[name], f"Rapportabweichung: {name}")
     rows = {r.custom_rs_report_line_id: r for r in d.time_logs}
@@ -190,6 +208,7 @@ def verify(d, payload):
 def sync_report(payload, submit=0):
     authorize()
     schema()
+    check_rapport_controller()
     if isinstance(payload, str):
         payload = frappe.parse_json(payload)
     p = canonical_payload(payload)
