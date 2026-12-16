@@ -66,10 +66,12 @@ def ping():
     schema()
     check_rapport_controller()
     hooks = frappe.get_hooks("doc_events").get("Timesheet", {})
-    for event in ("before_validate", "validate", "before_submit", "before_update_after_submit", "before_cancel", "on_trash"):
+    for event in ("before_validate", "validate", "before_submit", "before_update_after_submit", "before_cancel", "before_discard", "on_trash"):
         require("renggli_custom.integration.validation.guard" in (hooks.get(event) or []), "Timesheet-Schutzhook fehlt: " + event)
     require(frappe.conf.get("rs_rapport_company"), "ERP-Firma nicht konfiguriert.")
-    return {"protocol": 1, "user": frappe.session.user, "guard": True}
+    from .lifecycle import ready
+    from .archive import archive_ready
+    return {"protocol": 1, "integration_version": "1.3", "user": frappe.session.user, "guard": True, "lifecycle": ready(), "archive": archive_ready()}
 
 
 def project(name, company=None):
@@ -199,6 +201,7 @@ def verify(d, payload):
         require(r is not None, "Rapportposition fehlt.")
         for field in ("activity_type", "project", "task", "custom_rs_report_employee", "custom_rs_report_date", "is_billable", "costing_rate", "billing_rate"):
             require(str(r.get(field) or "") == str(row[field] or "") or (field in ("is_billable", "costing_rate", "billing_rate") and number(r.get(field) or 0) == number(row[field])), f"Rapportabweichung: {field}")
+        require(get_datetime(r.from_time) == get_datetime(row["from_time"]) and get_datetime(r.to_time) == get_datetime(row["to_time"]), "Zeitintervallabweichung.")
         require(abs(number(r.hours) - number(row["hours"])) <= Decimal("0.005"), "Stundenabweichung.")
         require(abs(number(r.costing_amount) - number(row["hours"]) * 45) <= Decimal("0.05"), "Kostenabweichung.")
         require(abs(number(r.billing_amount) - number(row["hours"]) * row["billing_rate"]) <= Decimal("0.05"), "Verrechnungsabweichung.")
@@ -207,6 +210,7 @@ def verify(d, payload):
 @frappe.whitelist(methods=["POST"])
 def sync_report(payload, submit=0):
     authorize()
+    require(not frappe.conf.get("rs_rapport_lifecycle_enabled"), "Bitte Mitarbeitertool mit Lifecycle-API verwenden.")
     schema()
     check_rapport_controller()
     if isinstance(payload, str):

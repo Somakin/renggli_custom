@@ -13,3 +13,11 @@ def prepare():
     if not frappe.db.exists('Role', ROLE):
         frappe.get_doc({'doctype': 'Role', 'role_name': ROLE, 'desk_access': 1}).insert()
     return 'Datumsfeld und Rolle vorhanden. Keine API aktiviert; Berechtigungen separat konfigurieren.'
+
+
+def prepare_lifecycle():
+    from .lifecycle import prepare_state
+    prepare_state()
+    from .archive import prepare_archive
+    prepare_archive()
+    return 'Lifecycle-Tabelle vorhanden; API bleibt bis zur expliziten Freigabe deaktiviert.'

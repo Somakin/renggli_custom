@@ -258,7 +258,7 @@ doc_events = {
 }
 # Renggli Integration – append to the existing hooks.py after the QR hook.
 # Do not replace the existing doc_events dictionary.
-for _event in ('before_validate', 'validate', 'before_submit', 'before_update_after_submit', 'before_cancel', 'on_trash'):
+for _event in ('before_validate', 'validate', 'before_submit', 'before_update_after_submit', 'before_cancel', 'before_discard', 'on_trash'):
     doc_events.setdefault('Timesheet', {})[_event] = 'renggli_custom.integration.validation.guard'
 for _event in ('before_validate', 'validate', 'on_trash'):
     doc_events.setdefault('Task', {})[_event] = 'renggli_custom.integration.validation.task_guard'

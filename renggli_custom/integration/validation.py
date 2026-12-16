@@ -12,7 +12,23 @@ def integration_user():
 
 def managed_rapport(doc):
     return bool(doc.get('custom_rs_entry_type') == 'Arbeitsrapport' and
-                re.fullmatch(r'RS-RAP:[1-9][0-9]*', str(doc.get('custom_rs_report_id') or '')))
+                re.fullmatch(r'RS-RAP:[1-9][0-9]*(?::R:(?:[2-9]|[1-9][0-9]+))?', str(doc.get('custom_rs_report_id') or '')))
+
+
+def allocation_signature(d):
+    fields = ('activity_type', 'project', 'task', 'hours', 'from_time', 'to_time', 'custom_rs_report_employee', 'custom_rs_report_line_id', 'custom_rs_report_date', 'is_billable', 'costing_rate', 'billing_rate')
+    def normalize(row, field):
+        value = row.get(field)
+        if field == 'hours':
+            return str(round(Decimal(str(value or 0))*60))
+        if field in ('is_billable', 'costing_rate', 'billing_rate'):
+            return str(Decimal(str(value or 0)).normalize())
+        if field in ('from_time', 'to_time'):
+            return str(get_datetime(value)) if value else ''
+        if field == 'custom_rs_report_date':
+            return str(getdate(value)) if value else ''
+        return str(value or '')
+    return sorted(tuple(normalize(r, f) for f in fields) for r in d.time_logs)
 
 
 class RapportTimesheetMixin:
@@ -50,21 +66,16 @@ def guard(doc, method=None):
         require(False, 'Importierten Rapport nicht löschen: Importreferenz muss erhalten bleiben.')
     if was_rapport and before.get('custom_rs_report_id'):
         # Preserve identity and allocations; allow standard billing/status updates.
+        draft_update = bool(frappe.flags.get('rs_rapport_api') and frappe.session.user == technical and frappe.flags.get('rs_rapport_draft_update') == doc.name and before.docstatus == 0 and doc.docstatus == 0)
         for field in ('custom_rs_report_id', 'custom_rs_sync_hash', 'custom_rs_entry_type', 'company', 'parent_project', 'currency', 'user', 'owner'):
+            if draft_update and field in ('custom_rs_sync_hash', 'parent_project'):
+                continue
             require(doc.get(field) == before.get(field), 'Importierte Rapportreferenz darf nicht verändert werden.')
-        fields = ('activity_type', 'project', 'task', 'hours', 'from_time', 'to_time', 'custom_rs_report_employee', 'custom_rs_report_line_id', 'custom_rs_report_date', 'is_billable', 'costing_rate', 'billing_rate')
-        def signature(d):
-            def normalize(row, field):
-                value = row.get(field)
-                if field in ('hours', 'is_billable', 'costing_rate', 'billing_rate'):
-                    return str(Decimal(str(value or 0)).normalize())
-                if field in ('from_time', 'to_time'):
-                    return str(get_datetime(value)) if value else ''
-                if field == 'custom_rs_report_date':
-                    return str(getdate(value)) if value else ''
-                return str(value or '')
-            return sorted(tuple(normalize(r, f) for f in fields) for r in d.time_logs)
-        require(signature(doc) == signature(before), 'Importierte Rapportstunden nicht manuell verändern; Korrektur separat abgleichen.')
+        if not draft_update:
+            require(allocation_signature(doc) == allocation_signature(before), 'Importierte Rapportstunden nicht manuell verändern; Korrektur separat abgleichen.')
+    if method in ('before_cancel', 'before_discard') and managed_rapport(doc):
+        from .lifecycle import billed
+        require(not billed(doc), 'Verrechneten Rapport nicht stornieren.')
     if method == 'before_submit' and doc.get('custom_rs_report_id'):
         require(frappe.conf.get('rs_rapport_allow_submit') in (1, True), 'Einreichung importierter Rapporte ERP-seitig gesperrt.')
         for row in doc.time_logs:
